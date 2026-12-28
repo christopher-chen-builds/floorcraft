@@ -14,8 +14,8 @@ const upper: Route = { x:8.3,y:1.25,h:Math.PI,entry:4.15,bend:2.75,angle:quarter
 export const scenes: Scene[] = [
   { name:'Crowded corner', initial:{entry:5.8,bend:2.6,start:1,travel:12},
     b:{x:5.2,y:3.95,h:0,entry:3,bend:2.4,angle:quarter,start:1,travel:6.9},c:upper,
-    hint:'A catches the slower Pair B at the turn. Can you give B more room?',
-    success:'A gives B room to finish the turn. Compare the two paths or step through the counts.' },
+    hint:'Pair A catches up to B at the turn. Can you leave 0.30 m between them?',
+    success:'A gives B room to finish the turn. Step through the counts to see how.' },
   { name:'Timed crossing', initial:{entry:5.8,bend:2.6,start:2,travel:12},
     b:{x:6.8,y:6.45,h:-quarter,entry:2.75,bend:1.6,angle:quarter,start:3,travel:5.3},
     c:{...upper,x:7.6,y:1.05,entry:3.65,bend:2.4,travel:7.55},
@@ -26,11 +26,17 @@ export const scenes: Scene[] = [
     hint:'A turns into B’s lane during the pass. Try moving the turn entry farther right.',
     success:'A leaves space for B through the pass. Compare the timing at the bend.' }
 ]
+// Leave the frame center on the floor, even if the leading body crosses a wall.
+export function maxTravel(p: Params) {
+  const available = p.entry + (quarter - 1) * p.bend + 5.85 - .30
+  return Math.min(ranges.travel[1], Math.floor(available * 5) / 5)
+}
 export function edit(p: Params, key: keyof Params, value: number): Params {
   const [min,max,step] = ranges[key]
   if (!Number.isFinite(value)) return p
   const v = Math.max(min,Math.min(max,Math.round(value / step) * step))
-  return {...p, [key]:Number(v.toFixed(1))}
+  const next={...p, [key]:Number(v.toFixed(1))}
+  return {...next,travel:Math.min(next.travel,maxTravel(next))}
 }
 export function routes(s: Scene,p: Params): Route[] {
   return [{...p, x:1.2,y:5.85,h:0,angle:quarter},s.b,s.c]
