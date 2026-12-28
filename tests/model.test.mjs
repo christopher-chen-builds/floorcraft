@@ -145,3 +145,25 @@ test('same lane at different times, synchronized contact, wall warning and bound
   assert.equal(analyze(routes(s, reduced), true).j, -1)
   assert.ok(analyze(routes(s, reduced), true).gap < 0.3)
 })
+
+test('full solver catches a grazing overlap hidden between two clear tick samples', () => {
+  const moving = { ...scenes[0].b, x: 1.2, y: 3, entry: 10, travel: 6 }
+  // The leading partner passes the stationary rear partner halfway through the last tick.
+  const count = 8 - 1 / 240
+  const fixed = {
+    ...moving,
+    x: moving.x + (6 * (count - 1)) / 7 + 0.58,
+    y: 3 + 0.46 - 0.000005,
+    travel: 0,
+  }
+  for (const time of [8 - 1 / 120, 8]) {
+    for (const a of frame(moving, time)) {
+      for (const b of frame(fixed, time)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 0.46)
+    }
+  }
+  const result = analyze([moving, fixed])
+  near(result.count, count)
+  near(result.gap, -0.000005)
+  assert.equal(severity(result.gap), 'Overlap')
+  near(analyze([moving, { ...fixed, y: 3.46 }]).gap, 0)
+})

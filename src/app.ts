@@ -107,13 +107,20 @@ function render() {
   )
   slider.value = String(tick)
   slider.style.setProperty('--played', (100 * tick) / last + '%')
-  slider.setAttribute('aria-valuetext', 'Count ' + format(count) + ' of ' + finish(rs[0]))
+  const position = scene.waltz
+    ? tick === last
+      ? 'End of bar 2'
+      : 'Bar ' +
+        (1 + Math.floor(tick / (3 * steps))) +
+        ', beat ' +
+        format(1 + (tick % (3 * steps)) / steps)
+    : 'Count ' + format(count) + ' of ' + finish(rs[0])
+  slider.setAttribute('aria-valuetext', position)
   Array.from($('numbers').children).forEach((node, i) =>
     node.classList.toggle('current', i === Math.floor(tick / steps)),
   )
   $('description').textContent =
-    'Count ' +
-    format(count) +
+    position +
     '. Positions in meters from the left and top. ' +
     rs
       .map((r, i) => {
@@ -279,6 +286,10 @@ $('expand').onclick = () => {
 document.addEventListener('keydown', (e) => {
   if (about.open) return
   if (e.key === 'Escape') {
+    if (drag) {
+      cancelDrag()
+      return
+    }
     if (!$('scenes').hidden) {
       menu(false)
       $('choose').focus()
@@ -306,6 +317,11 @@ $('speed').onclick = () => {
 }
 slider.oninput = () => seek(slider.valueAsNumber)
 slider.onkeydown = (e) => {
+  if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault()
+    seek(e.key === 'Home' ? 0 : last)
+    return
+  }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault()
     if (e.shiftKey) seek(tick + (e.key === 'ArrowLeft' ? -1 : 1))
@@ -375,15 +391,36 @@ dance.onpointermove = (e) => {
     update()
   }
 }
-dance.onlostpointercapture = (e) => {
-  if (drag && e.pointerId === drag.id) {
-    const { before } = drag,
-      next = p
-    drag = undefined
-    p = before
-    change(next)
-  }
+// A drag previews many edits but only an explicit release commits one undo step.
+dance.onpointerup = (e) => {
+  if (!drag || e.pointerId !== drag.id) return
+  const { before, key, x } = drag
+  const delta = ((e.clientX - x) * width) / dance.getBoundingClientRect().width
+  const next = edit(before, key, before[key] + delta)
+  drag = undefined
+  p = before
+  if (next[key] === before[key]) update()
+  else change(next)
 }
+function cancelDrag() {
+  if (!drag) return
+  const { before, id } = drag
+  drag = undefined
+  if (dance.hasPointerCapture(id)) dance.releasePointerCapture(id)
+  p = before
+  update()
+}
+dance.onpointercancel = dance.onlostpointercapture = (e) => {
+  if (drag?.id === e.pointerId) cancelDrag()
+}
+window.addEventListener('blur', cancelDrag)
+document.addEventListener(
+  'click',
+  (e) => {
+    if (drag && e.target !== dance) cancelDrag()
+  },
+  true,
+)
 parquet($('wood'))
 choose(0)
 new ResizeObserver(render).observe(dance)

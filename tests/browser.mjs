@@ -96,6 +96,47 @@ try {
       await page.screenshot({ path: 'docs/' + name + '.png' })
     }
     if (['desktop', 'mobile', 'small'].includes(name)) await audit(page, name)
+    if (name === 'mobile') {
+      // Native browser touch dispatch exercises gesture cancellation and pointer capture.
+      const cdp = await page.context().newCDPSession(page)
+      const floor = await page.locator('#dance').boundingBox()
+      const touch = (type, x) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints:
+            x === undefined
+              ? []
+              : [
+                  {
+                    x: floor.x + (x * floor.width) / 12,
+                    y: floor.y + (5.85 * floor.height) / 7.4,
+                    id: 0,
+                  },
+                ],
+        })
+      for (const [key, x, value] of [
+        ['entry', 7, '4.8 m'],
+        ['bend', 9.6, '1.6 m'],
+      ]) {
+        for (const end of ['touchCancel', 'touchEnd']) {
+          await touch('touchStart', x)
+          for (const d of [0.3, 0.6, 1]) await touch('touchMove', x - d)
+          await touch(end)
+          if (end === 'touchEnd') {
+            await expect(key, value)
+            await click('undo')
+            // The undo button can scroll the page on a small screen.
+            await page.evaluate(() => window.scrollTo(0, 0))
+          }
+          await expect('entry', '5.8 m')
+          await expect('bend', '2.6 m')
+          assert.ok(await page.isDisabled('#undo'))
+          assert.equal(await page.inputValue('#count'), '480')
+        }
+      }
+      await cdp.detach()
+      console.log('Touch release, cancellation and single undo passed on both rings')
+    }
     if (w <= 390) {
       const wait = page.locator('#wait')
       const box = await wait.boundingBox()
@@ -160,7 +201,53 @@ try {
       await click('undo')
       await expect(id, id === 'entry' ? '5.8 m' : '2.6 m')
     }
+    await click('reset')
+    const startX = rect.x + (7 / 12) * rect.width
+    const startY = rect.y + (5.85 / 7.4) * rect.height
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(rect.x - 10, startY, { steps: 4 })
+    await expect('entry', '3.0 m')
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await expect('entry', '5.8 m')
+    await expect('travel', '12.0 m')
+    assert.ok(await page.isDisabled('#undo'))
     const read = async () => Number(await page.inputValue('#count'))
+    const ruler = page.locator('#count')
+    for (const [boundary, value, outward, inward, adjacent] of [
+      ['Home', 0, 'ArrowLeft', 'ArrowRight', 1],
+      ['End', 840, 'ArrowRight', 'ArrowLeft', 839],
+    ]) {
+      await ruler.press(boundary)
+      await ruler.press('Shift+' + outward)
+      await ruler.press(outward)
+      assert.equal(await read(), value)
+      await click('wait')
+      await click('inside')
+      await expect('start', '2')
+      await click('undo')
+      await expect('gap', '0.85')
+      await click('undo')
+      await expect('gap', '0.11')
+      assert.equal(await read(), value)
+      assert.ok(await page.isDisabled('#undo'))
+      await ruler.press('Shift+' + inward)
+      assert.equal(await read(), adjacent)
+      await ruler.press(outward)
+      assert.equal(await read(), value)
+    }
+    console.log('Mouse Escape, precise stepping and stacked undo at both limits passed')
+    await click('wait')
+    await click('play')
+    await page.waitForFunction(() => Number(document.querySelector('#count').value) > 5)
+    await click('undo')
+    const restored = await read()
+    assert.ok(restored > 0 && restored < 840)
+    await page.waitForTimeout(80)
+    assert.equal(await read(), restored)
+    await expect('gap', '0.11')
+    assert.equal(await page.getAttribute('#play', 'aria-label'), 'Play')
     await click('jump')
     assert.equal(await read(), 666)
     await click('prev')
@@ -196,6 +283,9 @@ try {
     await page.keyboard.press('Escape')
     assert.equal(await page.locator('#viewer.big').count(), 0)
     await click('guide')
+    const guide = await page.locator('#about').innerText()
+    for (const text of ['Wait one count', 'Take the inside path', '0.85 m', '1.75 m'])
+      assert.ok(guide.includes(text))
     await audit(page, 'guide')
     await click('close')
     assert.equal(await page.locator('dialog').isVisible(), false)
@@ -216,6 +306,17 @@ try {
       if (i === 3) {
         await page.getByRole('button', { name: 'End of bar 2' }).click()
         assert.equal(await read(), 720)
+        assert.equal(await ruler.getAttribute('aria-valuetext'), 'End of bar 2')
+        await click('undo')
+        assert.equal(await read(), 720)
+        await expect('state', 'Overlap')
+        await ruler.press('Shift+ArrowLeft')
+        assert.equal(await read(), 719)
+        await click('play')
+        await page.waitForSelector('#play[aria-label=Replay]')
+        assert.equal(await read(), 720)
+        await ruler.press('Home')
+        assert.equal(await ruler.getAttribute('aria-valuetext'), 'Bar 1, beat 1')
       }
       await click('reset')
       await expect('state', state)
