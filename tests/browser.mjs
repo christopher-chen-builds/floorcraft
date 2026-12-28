@@ -86,8 +86,15 @@ try {
     const page = await open(w, h, w <= 390)
     await checkLayout(page, name)
     const click = (id) => page.locator('#' + id).click()
-    const expect = async (id, value) =>
+    // Chromium can finish dispatching a touch before delivering its compatibility click.
+    // Wait for the UI response, then assert its exact value.
+    const expect = async (id, value) => {
+      await page.waitForFunction(
+        ([key, text]) => document.getElementById(key)?.textContent === text,
+        [id, value],
+      )
       assert.equal(await page.locator('#' + id).textContent(), value)
+    }
     await expect('gap', '0.11')
     await expect('state', 'Close pass')
     if (captures && ['desktop', 'share', 'mobile'].includes(name)) {
@@ -124,9 +131,11 @@ try {
           await touch(end)
           if (end === 'touchEnd') {
             await expect(key, value)
-            await click('undo')
-            // The undo button can scroll the page on a small screen.
+            await page.locator('#undo').tap()
+            await expect(key, key === 'entry' ? '5.8 m' : '2.6 m')
+            // Finish the scroll before sending another gesture in floor coordinates.
             await page.evaluate(() => window.scrollTo(0, 0))
+            await page.waitForFunction(() => window.scrollY === 0)
           }
           await expect('entry', '5.8 m')
           await expect('bend', '2.6 m')
