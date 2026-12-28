@@ -83,7 +83,7 @@ try {
     ['small', 320, 700],
     ['zoom', 720, 450],
   ]) {
-    const page = await open(w, h, w <= 390)
+    let page = await open(w, h, w <= 390)
     await checkLayout(page, name)
     const click = (id) => page.locator('#' + id).click()
     // Chromium can finish dispatching a touch before delivering its compatibility click.
@@ -131,7 +131,7 @@ try {
           await touch(end)
           if (end === 'touchEnd') {
             await expect(key, value)
-            await page.locator('#undo').tap()
+            await click('undo')
             await expect(key, key === 'entry' ? '5.8 m' : '2.6 m')
             // Finish the scroll before sending another gesture in floor coordinates.
             await page.evaluate(() => window.scrollTo(0, 0))
@@ -144,6 +144,10 @@ try {
         }
       }
       await cdp.detach()
+      // Low-level drag cancellation can suppress the next synthesized tap in Chromium.
+      // Test the ordinary tap sequence in a fresh touch context, without a CDP session.
+      await page.close()
+      page = await open(w, h, true)
       console.log('Touch release, cancellation and single undo passed on both rings')
     }
     if (w <= 390) {
@@ -152,7 +156,8 @@ try {
       if (name === 'mobile') assert.ok(box.y + box.height < h)
       await wait.tap()
       await expect('state', 'Clear')
-      await click('undo')
+      await expect('gap', '0.85')
+      await page.locator('#undo').tap()
       await expect('gap', '0.11')
       await click('choose')
       await page.getByRole('button', { name: 'Timed crossing', exact: true }).tap()
