@@ -1,11 +1,11 @@
 :root {
   color-scheme: light;
-  --paper: #f8f8f3;
+  --paper: #f2efe6;
   --ink: #202e2a;
   --muted: #59645e;
   --teal: #086252;
   --line: #dcded6;
-  --white: #fffefa;
+  --white: #fffdf7;
   --serif: Georgia, 'Times New Roman', serif;
   font:
     16px/1.45 -apple-system,
@@ -931,3 +931,17 @@ body {
     gap: 10px;
   }
 }
+
+/* A dark proscenium above the maple floor. */
+header { background:#123e34; color:#fff9e9; border-bottom:3px solid #bc9656 }
+header .brand, header nav button { color:#fff9e9 }
+header .brand img, header .brand svg { filter:brightness(0) invert(95%) sepia(18%) }
+header nav button:hover:not(:disabled),header #reset:hover:not(:disabled) { color:#ffe19d; background:transparent }
+header #reset { border-color:#8daca0; border-radius:4px }
+header button:focus-visible { outline-color:#ffdb8c }
+#choose { text-decoration:underline; text-decoration-color:#96ada0; text-decoration-thickness:1px; text-underline-offset:.16em }
+#choose:hover { text-decoration-color:currentColor }
+.phrase { font-family:var(--serif); font-size:17px; font-style:italic }
+#viewer,aside { border-radius:7px }
+#jump,#undo { min-height:32px }
+@media(max-width:600px) { .phrase { font-size:14px } .stepper button { min-width:36px; min-height:36px } }
