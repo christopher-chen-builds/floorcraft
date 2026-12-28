@@ -1,0 +1,21 @@
+{
+  "name": "floorcraft",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An interactive ballroom path planner",
+  "author": "Christopher Chen",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/model.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "check": "npm run build && npm test && npm run test:browser"
+  },
+  "devDependencies": {
+    "axe-core": "4.11.1",
+    "playwright": "1.66.1",
+    "typescript": "5.9.3"
+  }
+}
