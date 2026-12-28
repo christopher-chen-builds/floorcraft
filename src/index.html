@@ -1,93 +1,172 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Explore an eight-count foxtrot on a virtual dance floor. Change one pair’s path or timing to find room at the turn.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
-  <title>Floorcraft — Ballroom path planner</title>
-  <link rel="icon" href="./mark.svg">
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.js"></script>
-</head>
-<body>
-<header><div class="wrap">
-  <div class="brand"><img alt="" src="./mark.svg" width="40" height="40">Floorcraft</div>
-  <nav aria-label="Help and reset">
-    <button id="guide"><i data-icon="book"></i>How it works</button>
-    <button id="reset"><i data-icon="reset"></i>Reset</button>
-  </nav>
-</div></header>
-<main class="wrap">
-  <div class="heading">
-    <div class="chooser">
-      <h1><button id="choose" aria-controls="scenes" aria-expanded="false"><span id="title">Crowded corner</span><i data-icon="down"></i></button></h1>
-      <div id="scenes" hidden aria-label="Exercises" role="group"></div>
-    </div>
-    <span class="phrase">Foxtrot <span>·</span> 8 counts</span>
-    <div class="legend"><span><b></b>Pair A <em>(you)</em></span><span><b></b>Pair B</span><span><b></b>Pair C</span></div>
-  </div>
-  <section id="viewer" aria-label="Dance floor and playback">
-    <div class="floor">
-      <canvas id="wood" aria-hidden="true"></canvas>
-      <canvas id="dance" role="img" aria-label="Pair positions and projected routes" aria-describedby="description"></canvas>
-      <p class="sr" id="description"></p>
-      <button class="expand" id="expand" aria-label="Enlarge floor" title="Enlarge floor"><i data-icon="expand"></i></button>
-    </div>
-    <div class="player">
-      <div class="transport">
-        <button id="prev" aria-label="Previous count" title="Previous count"><i data-icon="prev"></i></button>
-        <button id="play" aria-label="Play"></button>
-        <button id="next" aria-label="Next count" title="Next count"><i data-icon="next"></i></button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Explore an eight-count foxtrot on a virtual dance floor. Change one pair’s path or timing to find room at the turn."
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'"
+    />
+    <title>Floorcraft — Ballroom path planner</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand"><img alt="" src="./mark.svg" width="40" height="40" />Floorcraft</div>
+        <nav aria-label="Help and reset">
+          <button id="guide"><i data-icon="book"></i>How it works</button>
+          <button id="reset"><i data-icon="reset"></i>Reset</button>
+        </nav>
       </div>
-      <div class="ruler">
-        <div id="ticks" aria-hidden="true"></div>
-        <input id="count" aria-label="Playback count" type="range" min="0" max="840" step="1" value="480">
-        <div id="numbers"></div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div class="chooser">
+          <h1>
+            <button id="choose" aria-controls="scenes" aria-expanded="false">
+              <span id="title">Crowded corner</span><i data-icon="down"></i>
+            </button>
+          </h1>
+          <div id="scenes" hidden aria-label="Exercises" role="group"></div>
+        </div>
+        <span class="phrase" id="phrase">Foxtrot <span>·</span> 8 counts</span>
+        <div class="legend">
+          <span><b></b>Pair A <em>(you)</em></span
+          ><span><b></b>Pair B</span><span><b></b>Pair C</span>
+        </div>
       </div>
-      <button id="speed" aria-label="Half speed" aria-pressed="false" title="Toggle half speed">1×</button>
-    </div>
-  </section>
-  <aside>
-    <div class="summary">
-      <div class="summary-top"><h2>Closest approach</h2><span id="state"></span></div>
-      <div class="result" aria-live="polite" aria-atomic="true">
-        <strong id="gap"></strong><span class="units">m</span>
-        <button id="jump" title="Jump to closest approach"></button>
+      <section id="viewer" aria-label="Dance floor and playback">
+        <div class="floor">
+          <canvas id="wood" aria-hidden="true"></canvas>
+          <canvas
+            id="dance"
+            role="img"
+            aria-label="Pair positions and projected routes"
+            aria-describedby="description"
+          ></canvas>
+          <p class="sr" id="description"></p>
+          <button class="expand" id="expand" aria-label="Enlarge floor" title="Enlarge floor">
+            <i data-icon="expand"></i>
+          </button>
+        </div>
+        <div class="player">
+          <div class="transport">
+            <button id="prev" aria-label="Previous count" title="Previous count">
+              <i data-icon="prev"></i>
+            </button>
+            <button id="play" aria-label="Play"></button>
+            <button id="next" aria-label="Next count" title="Next count">
+              <i data-icon="next"></i>
+            </button>
+          </div>
+          <div class="ruler">
+            <div id="ticks" aria-hidden="true"></div>
+            <input
+              id="count"
+              aria-label="Playback count"
+              type="range"
+              min="0"
+              max="840"
+              step="1"
+              value="480"
+            />
+            <div id="numbers"></div>
+          </div>
+          <button id="speed" aria-label="Half speed" aria-pressed="false" title="Toggle half speed">
+            1×
+          </button>
+        </div>
+      </section>
+      <aside>
+        <div class="summary">
+          <div class="summary-top">
+            <h2>Closest approach</h2>
+            <span id="state"></span>
+          </div>
+          <div class="result" aria-live="polite" aria-atomic="true">
+            <strong id="gap"></strong><span class="units">m</span>
+            <button id="jump" title="Jump to closest approach"></button>
+          </div>
+          <p id="hint"></p>
+          <div class="actions">
+            <button id="wait" class="primary"><i data-icon="clock"></i>Wait one count</button>
+            <button id="inside"><i data-icon="turn"></i>Take the inside path</button>
+          </div>
+        </div>
+        <div class="editor">
+          <div class="editor-top">
+            <h2>Edit Pair A</h2>
+            <button id="undo" disabled><i data-icon="undo"></i>Undo</button>
+          </div>
+          <div id="params"></div>
+        </div>
+        <div class="options">
+          <label><input type="checkbox" id="ghost" checked />Ghost steps</label>
+          <label><input type="checkbox" id="compare" checked />Original path</label>
+        </div>
+      </aside>
+      <div class="under">
+        <span><i data-icon="drag"></i>Drag the rings to adjust Pair A’s turn.</span
+        ><span id="source">Simulated exercise</span>
       </div>
-      <p id="hint"></p>
-      <div class="actions">
-        <button id="wait" class="primary"><i data-icon="clock"></i>Wait one count</button>
-        <button id="inside"><i data-icon="turn"></i>Take the inside path</button>
+    </main>
+    <dialog id="about" aria-labelledby="guideTitle">
+      <div class="dialog-top">
+        <h2 id="guideTitle">How it works</h2>
+        <button aria-label="Close guide" id="close"><i data-icon="close"></i></button>
       </div>
-    </div>
-    <div class="editor">
-      <div class="editor-top">
-        <h2>Edit Pair A</h2>
-        <button id="undo" disabled><i data-icon="undo"></i>Undo</button>
-      </div>
-      <div id="params"></div>
-    </div>
-    <div class="options">
-      <label><input type="checkbox" id="ghost" checked>Ghost steps</label>
-      <label><input type="checkbox" id="compare" checked>Original path</label>
-    </div>
-  </aside>
-  <div class="under"><span><i data-icon="drag"></i>Drag the rings to adjust Pair A’s turn.</span><span id="source">Simulated exercise</span></div>
-</main>
-<dialog id="about" aria-labelledby="guideTitle">
-  <div class="dialog-top"><h2 id="guideTitle">How it works</h2><button aria-label="Close guide" id="close"><i data-icon="close"></i></button></div>
-  <p>Keep the three pairs at least 0.30 m apart over eight counts. Try waiting one count, then use Undo to compare. Choose the exercise title to switch floors.</p>
-  <h3>Reading the floor</h3>
-  <p>The solid mint line belongs to Pair A. B follows dashes and C follows dots. Arrowheads show travel. The number on the floor predicts the smallest gap over the whole exercise. Select its count in the panel to go there.</p>
-  <p>Play starts from the current count. Use the numbered ruler or previous and next buttons for a motion-free walkthrough. Each count lasts 0.625 seconds at 1×.</p>
-  <h3>Changing the route</h3>
-  <p>Drag the left mint ring horizontally for turn entry and the right one for radius, or use the plus and minus buttons. Turn entry sets the distance before the bend. Radius sets its size. Travel sets the distance A would cover from counts 1 to 8. Starting later holds A still, then keeps the same speed.</p>
-  <p>Travel is limited to keep the frame center on the floor. The inside shortcut starts the bend at 4 m, with a 2.6 m radius and 9.6 m travel. The original path appears as a dashed outline with a ghost frame after an edit. Reset restores this exercise.</p>
-  <h3>What the numbers mean</h3>
-  <p>Each partner is a 0.23 m radius circle, with their centers 0.58 m apart. Clearance is the edge-to-edge distance. Below 0.30 m is a close pass. Negative clearance means overlap. We check all pairs and all four walls of a 12 × 7.4 m floor. A wall replaces the pair reading if it is closer and inside the buffer.</p>
-  <p>Paths are fictional. Clearances are calculated, rounded to 0.01 m. This is a geometry experiment by Christopher Chen, not safety advice or dance instruction.</p>
-  <p>Travel follows the counterclockwise line of dance described in <a href="https://metrodanceclubdfw.org/protocol-etiquette/" rel="noreferrer" target="_blank">Metro Dance Club’s etiquette guide</a>.</p>
-</dialog>
-</body>
+      <p>
+        Keep the three pairs at least 0.30 m apart over the whole exercise. Try waiting one count,
+        then use Undo to compare. Choose the exercise title to switch floors.
+      </p>
+      <h3>Reading the floor</h3>
+      <p>
+        The solid mint line belongs to Pair A. B follows dashes and C follows dots. Arrowheads show
+        travel. The number on the floor predicts the smallest gap over the whole exercise. Select
+        its count in the panel to go there.
+      </p>
+      <p>
+        Play starts from the current count. Use the numbered ruler or previous and next buttons for
+        a motion-free walkthrough. Each count lasts 0.625 seconds at 1×. Waltz turn runs two full
+        three-beat bars. The first beat of each bar has a longer stride. The final mark closes the
+        second bar.
+      </p>
+      <h3>Changing the route</h3>
+      <p>
+        Drag the left mint ring horizontally for turn entry and the right one for radius, or use the
+        plus and minus buttons. Turn entry sets the distance before the bend. Radius sets its size.
+        Travel sets the distance A would cover over the full phrase. Starting later holds A still,
+        then keeps the same speed.
+      </p>
+      <p>
+        Travel is limited to keep the frame center on the floor. The inside shortcut starts the bend
+        at 4 m, with a 2.6 m radius and 9.6 m travel. The original path appears as a dashed outline
+        with a ghost frame after an edit. Reset restores this exercise.
+      </p>
+      <h3>What the numbers mean</h3>
+      <p>
+        Each partner is a 0.23 m radius circle, with their centers 0.58 m apart. Clearance is the
+        edge-to-edge distance. Below 0.30 m is a close pass. Negative clearance means overlap. We
+        check all pairs and all four walls of a 12 × 7.4 m floor. A wall replaces the pair reading
+        if it is closer and inside the buffer.
+      </p>
+      <p>
+        Paths are fictional. Clearances are calculated, rounded to 0.01 m. This is a geometry
+        experiment by Christopher Chen, not safety advice or dance instruction.
+      </p>
+      <p>
+        Travel follows the counterclockwise line of dance described in
+        <a href="https://metrodanceclubdfw.org/protocol-etiquette/" rel="noreferrer" target="_blank"
+          >Metro Dance Club’s etiquette guide</a
+        >.
+      </p>
+    </dialog>
+  </body>
 </html>

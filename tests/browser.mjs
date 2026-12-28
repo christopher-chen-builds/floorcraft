@@ -1,0 +1,231 @@
+import { chromium } from 'playwright'
+import { existsSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import axe from 'axe-core'
+import { start } from '../scripts/serve.mjs'
+
+const { server, url } = await start()
+const browser = await chromium.launch(
+  existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' },
+)
+const problems = [],
+  assets = new Set()
+const captures = process.argv.includes('--capture')
+console.log('Browser version', browser.version())
+async function open(width, height, isMobile = false) {
+  const page = await browser.newPage({
+    viewport: { width, height },
+    isMobile,
+    hasTouch: isMobile,
+    reducedMotion: 'reduce',
+  })
+  page.on('console', (msg) => {
+    if (['warning', 'error'].includes(msg.type())) problems.push(msg.text())
+  })
+  page.on('pageerror', (e) => problems.push(String(e)))
+  page.on('requestfailed', (r) => problems.push(r.failure().errorText))
+  page.on('response', (r) => {
+    if (r.status() >= 400) problems.push(r.status() + ' ' + r.url())
+  })
+  await page.route('**/*', (route) => {
+    const u = route.request().url().split('?')[0]
+    if (
+      !u.startsWith(url) ||
+      !['', 'app.js', 'render.js', 'wood.js', 'model.js', 'style.css', 'mark.svg'].includes(
+        u.slice(url.length),
+      )
+    ) {
+      problems.push('Unexpected request ' + u)
+      return route.abort()
+    }
+    assets.add(u.slice(url.length) || 'index.html')
+    return route.continue()
+  })
+  await page.goto(url + '?scene=invalid%ZZ#%3Cscript%3E')
+  await page.waitForSelector('#play svg', { timeout: 3000 })
+  page.setDefaultTimeout(3500)
+  return page
+}
+async function checkLayout(page, name) {
+  const data = await page.evaluate(() => ({
+    width: innerWidth,
+    scroll: document.documentElement.scrollWidth,
+    clipped: [...document.querySelectorAll('button,output,label')]
+      .filter(
+        (el) =>
+          el.clientWidth &&
+          (el.scrollWidth > el.clientWidth + 2 ||
+            el.getBoundingClientRect().right > innerWidth + 1),
+      )
+      .map((el) => el.id || el.textContent),
+  }))
+  console.log(name, data)
+  assert.equal(data.width, data.scroll)
+  assert.deepEqual(data.clipped, [])
+}
+async function audit(page, name) {
+  await page.evaluate(axe.source)
+  const issues = await page.evaluate(async () => {
+    const { violations } = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+    })
+    return violations.map((v) => [v.id, v.nodes.map((n) => [n.target, n.failureSummary])])
+  })
+  console.log(name, 'automated accessibility', JSON.stringify(issues))
+  if (issues.length) problems.push(issues)
+}
+try {
+  for (const [name, w, h] of [
+    ['desktop', 1440, 900],
+    ['mobile', 390, 844],
+    ['tablet', 768, 1024],
+    ['share', 1200, 630],
+    ['small', 320, 700],
+    ['zoom', 720, 450],
+  ]) {
+    const page = await open(w, h, w <= 390)
+    await checkLayout(page, name)
+    const click = (id) => page.locator('#' + id).click()
+    const expect = async (id, value) =>
+      assert.equal(await page.locator('#' + id).textContent(), value)
+    await expect('gap', '0.11')
+    await expect('state', 'Close pass')
+    if (captures && ['desktop', 'share', 'mobile'].includes(name)) {
+      await page.goto(url)
+      await page.waitForSelector('#play svg')
+      await page.screenshot({ path: 'docs/' + name + '.png' })
+    }
+    if (['desktop', 'mobile', 'small'].includes(name)) await audit(page, name)
+    if (w <= 390) {
+      const wait = page.locator('#wait')
+      const box = await wait.boundingBox()
+      if (name === 'mobile') assert.ok(box.y + box.height < h)
+      await wait.tap()
+      await expect('state', 'Clear')
+      await click('undo')
+      await expect('gap', '0.11')
+      await click('choose')
+      await page.getByRole('button', { name: 'Timed crossing', exact: true }).tap()
+      await expect('title', 'Timed crossing')
+      await checkLayout(page, name + ' crossing')
+      await click('inside')
+      await expect('state', 'Clear')
+    }
+    if (name === 'zoom') {
+      await page.evaluate(() => (document.documentElement.style.zoom = '2'))
+      await checkLayout(page, '2x page magnification')
+    }
+    if (name !== 'desktop') {
+      await page.close()
+      continue
+    }
+    await click('wait')
+    await expect('state', 'Clear')
+    await expect('gap', '0.85')
+    await click('compare')
+    await click('ghost')
+    assert.equal(await page.isChecked('#compare'), false)
+    await click('undo')
+    await expect('state', 'Close pass')
+    await click('inside')
+    await expect('entry', '4.0 m')
+    await expect('gap', '1.75')
+    await click('reset')
+    await expect('travel', '12.0 m')
+    assert.ok((await page.isChecked('#compare')) && (await page.isChecked('#ghost')))
+    for (const [key, label, v] of [
+      ['entry', 'turn entry', '6.0 m'],
+      ['bend', 'turn radius', '2.8 m'],
+      ['start', 'starting count', '2'],
+      ['travel', 'travel distance', '12.2 m'],
+    ]) {
+      const before = await page.locator('#' + key).textContent()
+      await page.getByRole('button', { name: 'Increase ' + label }).press('Enter')
+      await expect(key, v)
+      await page.getByRole('button', { name: 'Decrease ' + label }).press('Space')
+      await expect(key, before)
+    }
+    const rect = await page.locator('#dance').boundingBox()
+    for (const [id, x, v] of [
+      ['entry', 7, '5.2 m'],
+      ['bend', 9.6, '2.0 m'],
+    ]) {
+      const px = rect.x + (x / 12) * rect.width,
+        py = rect.y + (5.85 / 7.4) * rect.height
+      await page.mouse.move(px, py)
+      await page.mouse.down()
+      await page.mouse.move(px - (0.6 / 12) * rect.width, py, { steps: 5 })
+      await page.mouse.up()
+      await expect(id, v)
+      await click('undo')
+      await expect(id, id === 'entry' ? '5.8 m' : '2.6 m')
+    }
+    const read = async () => Number(await page.inputValue('#count'))
+    await click('jump')
+    assert.equal(await read(), 666)
+    await click('prev')
+    assert.equal(await read(), 600)
+    await click('next')
+    assert.equal(await read(), 720)
+    await page.locator('#count').press('ArrowLeft')
+    assert.equal(await read(), 600)
+    await page.locator('#count').press('Shift+ArrowRight')
+    assert.equal(await read(), 601)
+    await page.locator('#count').fill('300')
+    assert.equal(await read(), 300)
+    for (let i = 0; i < 8; i++) {
+      await page.locator('#numbers button').nth(i).click()
+      assert.equal(await read(), 120 * i)
+    }
+    await page.getByRole('button', { name: 'Replay' }).click()
+    await page.waitForFunction(() => Number(document.querySelector('#count').value) > 5)
+    await page.getByRole('button', { name: 'Pause' }).click()
+    const stopped = await read()
+    assert.ok(stopped > 0 && stopped < 840)
+    await page.waitForTimeout(80)
+    assert.equal(await read(), stopped)
+    await click('speed')
+    await expect('speed', '0.5×')
+    await page.locator('#count').fill('810')
+    await click('play')
+    await page.waitForSelector('#play[aria-label=Replay]')
+    assert.equal(await read(), 840)
+    await click('reset')
+    await click('expand')
+    assert.ok(await page.locator('#viewer.big').isVisible())
+    await page.keyboard.press('Escape')
+    assert.equal(await page.locator('#viewer.big').count(), 0)
+    await click('guide')
+    await audit(page, 'guide')
+    await click('close')
+    assert.equal(await page.locator('dialog').isVisible(), false)
+    for (const [i, state] of [
+      [1, 'Close pass'],
+      [2, 'Overlap'],
+      [3, 'Overlap'],
+      [0, 'Close pass'],
+    ]) {
+      await click('choose')
+      await page.locator('#scenes button').nth(i).click()
+      await expect('state', state)
+      if (i === 2)
+        for (let j = 0; j < 8; j++)
+          await page.getByRole('button', { name: 'Increase turn entry' }).click()
+      else await click('wait')
+      await expect('state', 'Clear')
+      if (i === 3) {
+        await page.getByRole('button', { name: 'End of bar 2' }).click()
+        assert.equal(await read(), 720)
+      }
+      await click('reset')
+      await expect('state', state)
+    }
+    await page.close()
+    console.log('Playback, scenarios, drag, keyboard, overlays, zoom, reset, guide and undo passed')
+  }
+  console.log('Loaded resources', Array.from(assets).sort())
+  assert.deepEqual(problems, [])
+} finally {
+  await browser.close()
+  server.close()
+}
