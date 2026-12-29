@@ -116,9 +116,14 @@ function render() {
         format(1 + (tick % (3 * steps)) / steps)
     : 'Count ' + format(count) + ' of ' + finish(rs[0])
   slider.setAttribute('aria-valuetext', position)
-  Array.from($('numbers').children).forEach((node, i) =>
-    node.classList.toggle('current', i === Math.floor(tick / steps)),
-  )
+  const beat = $('numbers').children[Math.floor(tick / steps)]
+  if (beat && !beat.classList.contains('current')) {
+    const old = $('numbers').querySelector('.current')
+    old?.classList.remove('current')
+    old?.removeAttribute('aria-current')
+    beat.classList.add('current')
+    beat.setAttribute('aria-current', 'step')
+  }
   $('description').textContent =
     position +
     '. Positions in meters from the left and top. ' +
