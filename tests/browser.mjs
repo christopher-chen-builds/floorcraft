@@ -46,6 +46,70 @@ async function open(width, height, isMobile = false) {
   page.setDefaultTimeout(3500)
   return page
 }
+async function checkCompetingEdits(page, expect) {
+  await page.goto(url)
+  await expect('entry', '5.8 m')
+  const cdp = await page.context().newCDPSession(page)
+  const floor = await page.locator('#dance').boundingBox()
+  const touch = (type, x) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints:
+        x === undefined
+          ? []
+          : [
+              {
+                id: 1,
+                x: floor.x + (x * floor.width) / 12,
+                y: floor.y + (5.85 * floor.height) / 7.4,
+              },
+            ],
+    })
+  async function preview() {
+    await touch('touchStart', 7)
+    for (const x of [6.6, 6.3, 6]) await touch('touchMove', x)
+    await expect('entry', '4.8 m')
+  }
+  // A keyboard command can run without a compatibility click on a control.
+  await preview()
+  await page.keyboard.press('Space')
+  await touch('touchEnd')
+  await expect('entry', '5.8 m')
+  await page.waitForFunction(() => Number(document.querySelector('#count').value) > 480)
+  assert.equal(await page.getAttribute('#play', 'aria-label'), 'Pause')
+  await page.keyboard.press('Space')
+  const ruler = page.locator('#count')
+  await ruler.press('Home')
+  await preview()
+  await page.keyboard.press('Shift+ArrowRight')
+  await touch('touchEnd')
+  await expect('entry', '5.8 m')
+  assert.equal(await ruler.inputValue(), '1')
+  assert.ok(await page.isDisabled('#undo'))
+
+  // Press a different control, lift the original finger, then complete the click.
+  await preview()
+  const wait = await page.locator('#wait').boundingBox()
+  await page.mouse.move(wait.x + wait.width / 2, wait.y + wait.height / 2)
+  await page.mouse.down()
+  await touch('touchEnd')
+  await page.mouse.up()
+  await expect('start', '2')
+  await expect('gap', '0.85')
+  await preview()
+  await touch('touchCancel')
+  await expect('entry', '5.8 m')
+  await expect('start', '2')
+  await page.locator('#undo').press('Enter')
+  await expect('gap', '0.11')
+  assert.equal(await ruler.inputValue(), '1')
+  assert.ok(await page.isDisabled('#undo'))
+  await cdp.detach()
+  console.log(
+    'Competing playback, keyboard seek, mixed-pointer wait and canceled drag passed',
+    page.viewportSize().width,
+  )
+}
 async function checkLayout(page, name) {
   const data = await page.evaluate(() => ({
     width: innerWidth,
@@ -165,6 +229,7 @@ try {
       await checkLayout(page, name + ' crossing')
       await click('inside')
       await expect('state', 'Clear')
+      await checkCompetingEdits(page, expect)
     }
     if (name === 'zoom') {
       await page.evaluate(() => (document.documentElement.style.zoom = '2'))

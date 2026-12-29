@@ -140,11 +140,13 @@ function pause() {
   playing = false
 }
 function seek(value: number) {
+  cancelDrag()
   pause()
   tick = Math.min(last, Math.max(0, Math.round(value)))
   render()
 }
 function play() {
+  cancelDrag()
   if (playing) {
     pause()
     render()
@@ -414,6 +416,15 @@ dance.onpointercancel = dance.onlostpointercapture = (e) => {
   if (drag?.id === e.pointerId) cancelDrag()
 }
 window.addEventListener('blur', cancelDrag)
+// Another control can be pressed before the dragging finger lifts, but clicked
+// afterwards. Roll back at press time and retain the click guard for keyboard use.
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (drag && e.target instanceof Element && e.target.closest('button, input, label')) cancelDrag()
+  },
+  true,
+)
 document.addEventListener(
   'click',
   (e) => {
