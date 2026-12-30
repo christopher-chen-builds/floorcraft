@@ -367,7 +367,7 @@ for (const k of keys) {
   row.append(params[k], stepper)
   $('params').append(row)
 }
-let drag: { id: number; x: number; key: 'entry' | 'bend'; before: Params } | undefined
+let drag: { id: number; x: number; width: number; key: 'entry' | 'bend'; before: Params } | undefined
 function hit(e: PointerEvent) {
   const rect = dance.getBoundingClientRect()
   const x = ((e.clientX - rect.left) * width) / rect.width,
@@ -381,7 +381,7 @@ dance.onpointerdown = (e) => {
   if (i < 0 || drag || e.button !== 0) return
   pause()
   render()
-  drag = { id: e.pointerId, x: e.clientX, key: i ? 'bend' : 'entry', before: p }
+  drag = { id: e.pointerId, x: e.clientX, width: dance.getBoundingClientRect().width, key: i ? 'bend' : 'entry', before: p }
   dance.setPointerCapture(e.pointerId)
 }
 dance.onpointermove = (e) => {
@@ -389,9 +389,9 @@ dance.onpointermove = (e) => {
     dance.style.cursor = hit(e) < 0 ? 'default' : 'ew-resize'
     return
   }
-  if (e.pointerId !== drag.id) return
+  if (e.pointerId !== drag.id || cancelResizedDrag()) return
   const v =
-    drag.before[drag.key] + ((e.clientX - drag.x) * width) / dance.getBoundingClientRect().width
+    drag.before[drag.key] + ((e.clientX - drag.x) * width) / drag.width
   const next = edit(drag.before, drag.key, v)
   if (next[drag.key] !== p[drag.key]) {
     p = next
@@ -400,9 +400,9 @@ dance.onpointermove = (e) => {
 }
 // A drag previews many edits but only an explicit release commits one undo step.
 dance.onpointerup = (e) => {
-  if (!drag || e.pointerId !== drag.id) return
-  const { before, key, x } = drag
-  const delta = ((e.clientX - x) * width) / dance.getBoundingClientRect().width
+  if (!drag || e.pointerId !== drag.id || cancelResizedDrag()) return
+  const { before, key, x, width: dragWidth } = drag
+  const delta = ((e.clientX - x) * width) / dragWidth
   const next = edit(before, key, before[key] + delta)
   drag = undefined
   p = before
@@ -416,6 +416,13 @@ function cancelDrag() {
   if (dance.hasPointerCapture(id)) dance.releasePointerCapture(id)
   p = before
   update()
+}
+// A resize makes the captured pointer's original floor scale obsolete.
+// Preserve the prior edit and undo history rather than committing a jump.
+function cancelResizedDrag() {
+  if (!drag || Math.abs(dance.getBoundingClientRect().width - drag.width) <= 0.5) return false
+  cancelDrag()
+  return true
 }
 dance.onpointercancel = dance.onlostpointercapture = (e) => {
   if (drag?.id === e.pointerId) cancelDrag()
@@ -439,4 +446,6 @@ document.addEventListener(
 )
 parquet($('wood'))
 choose(0)
-new ResizeObserver(render).observe(dance)
+new ResizeObserver(() => {
+  if (!cancelResizedDrag()) render()
+}).observe(dance)

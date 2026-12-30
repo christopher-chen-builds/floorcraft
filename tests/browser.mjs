@@ -46,6 +46,26 @@ async function open(width, height, isMobile = false) {
   page.setDefaultTimeout(3500)
   return page
 }
+// Resize while holding the entry ring after a committed one-count wait.
+async function checkResizeRollback(page, expect, width, release) {
+  const viewport = page.viewportSize()
+  const floor = page.locator('#dance')
+  const originalWidth = (await floor.boundingBox()).width
+  const tick = await page.inputValue('#count')
+  await expect('entry', '4.8 m')
+  await page.setViewportSize({ ...viewport, width })
+  // The observer should discard the preview even before pointer release.
+  await expect('entry', '5.8 m')
+  assert.ok(Math.abs((await floor.boundingBox()).width - originalWidth) > 1)
+  await release()
+  await expect('entry', '5.8 m')
+  await expect('travel', '12.0 m')
+  await expect('start', '2')
+  await expect('gap', '0.85')
+  assert.equal(await page.inputValue('#count'), tick)
+  await page.setViewportSize(viewport)
+  console.log('Active drag rolled back across resize', viewport.width, 'to', width)
+}
 async function checkCompetingEdits(page, expect) {
   await page.goto(url)
   await expect('entry', '5.8 m')
@@ -100,6 +120,10 @@ async function checkCompetingEdits(page, expect) {
   await touch('touchCancel')
   await expect('entry', '5.8 m')
   await expect('start', '2')
+  if (page.viewportSize().width === 390) {
+    await preview()
+    await checkResizeRollback(page, expect, 768, () => touch('touchEnd'))
+  }
   await page.locator('#undo').press('Enter')
   await expect('gap', '0.11')
   assert.equal(await ruler.inputValue(), '1')
@@ -283,6 +307,14 @@ try {
     await click('reset')
     const startX = rect.x + (7 / 12) * rect.width
     const startY = rect.y + (5.85 / 7.4) * rect.height
+    await click('wait')
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(startX - rect.width / 12, startY, { steps: 4 })
+    await checkResizeRollback(page, expect, 720, () => page.mouse.up())
+    await click('undo')
+    await expect('gap', '0.11')
+    assert.ok(await page.isDisabled('#undo'))
     await page.mouse.move(startX, startY)
     await page.mouse.down()
     await page.mouse.move(rect.x - 10, startY, { steps: 4 })
